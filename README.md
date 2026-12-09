@@ -11,23 +11,45 @@ Used by three frontends in `../frontend`: the admin app, the teacher portal and 
 
 ## First-time setup
 
+1. Create a database and a user for the app. Don't use MySQL `root`: on Debian/Kali/Ubuntu it only allows `sudo mysql` logins, which gives "Access denied" errors.
+   ```sql
+   -- sudo mysql
+   CREATE DATABASE heart_soul CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+   CREATE USER 'heart_soul'@'localhost' IDENTIFIED BY 'your-password';
+   CREATE USER 'heart_soul'@'127.0.0.1' IDENTIFIED BY 'your-password';
+   GRANT ALL PRIVILEGES ON heart_soul.* TO 'heart_soul'@'localhost';
+   GRANT ALL PRIVILEGES ON heart_soul.* TO 'heart_soul'@'127.0.0.1';
+   ```
+2. Create `.env` and set the database login. Keep `DB_HOST=127.0.0.1`: `localhost` makes PHP look for a socket file and can fail with "No such file or directory".
+   ```bash
+   cp .env.example .env     # then set DB_DATABASE, DB_USERNAME, DB_PASSWORD
+   ```
+3. Install and set up everything in one go:
+   ```bash
+   composer setup           # composer install, APP_KEY (if empty), migrate --seed, storage:link
+   ```
+
+## Running it locally
+
 ```bash
-composer install                     # installs Laravel 12, Sanctum and creates .env
-cp .env.example .env                 # only if composer did not create it
-php artisan key:generate
+composer dev
 ```
 
-Create the database, then set `DB_*` in `.env`:
+This starts four processes in one terminal, each with its own label and colour. Ctrl+C stops all of them.
 
-```sql
-CREATE DATABASE heart_soul CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-```
+| Label | Command | What it does |
+| --- | --- | --- |
+| `server` | `php artisan serve` | The API on http://127.0.0.1:8000 (the frontends' default `VITE_API_URL`) |
+| `queue` | `php artisan queue:listen --tries=1` | Runs queued jobs; picks up code changes without a restart |
+| `logs` | `php artisan pail` | Live log output: errors, `Log::info()`, mail sent with `MAIL_MAILER=log` |
+| `schedule` | `php artisan schedule:work` | Runs scheduled tasks every minute |
 
-```bash
-php artisan migrate --seed           # tables, curricula, CBC/Cambridge grades, first Super Admin
-php artisan storage:link             # school logos
-php artisan serve                    # http://localhost:8000
-```
+It needs Node (`npx` fetches `concurrently` on first run). Other commands:
+
+| Command | What it does |
+| --- | --- |
+| `composer fresh` | Drops every table and rebuilds the local database with the sample data below |
+| `composer test` | Runs the test suite (in-memory SQLite, your database is not touched) |
 
 With `APP_ENV=local` the seeder also adds sample data:
 
