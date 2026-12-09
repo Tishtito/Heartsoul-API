@@ -1,0 +1,46 @@
+# Static React app (admin, portal or website).
+# deploy/README.md makes one file per app from this template by replacing:
+#   __DOMAIN__  e.g. admin.heartsoul.codepasstech.top
+#   __APP__     admin | portal | web
+# certbot adds the HTTPS block afterwards.
+server {
+    listen 80;
+    listen [::]:80;
+    server_name __DOMAIN__;
+
+    root /home/tito/heartsoul/frontend/__APP__/current;
+    index index.html;
+    charset utf-8;
+
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+
+    access_log /var/log/nginx/heartsoul-__APP__.access.log;
+    error_log  /var/log/nginx/heartsoul-__APP__.error.log;
+
+    gzip on;
+    gzip_types text/css application/javascript application/json image/svg+xml text/plain;
+
+    # Vite puts a content hash in every file name under /assets, so they can be cached for a year.
+    location /assets/ {
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+        try_files $uri =404;
+    }
+
+    # index.html must always be fresh, or users keep loading an old build.
+    location = /index.html {
+        add_header Cache-Control "no-cache";
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header X-Frame-Options "DENY" always;
+        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    }
+
+    # Client-side routes (/settings, /schools/3 ...) fall back to the app.
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+
+    location ~ /\.(?!well-known).* { deny all; }
+}
