@@ -122,6 +122,7 @@ class ImportController extends Controller
             if ($header === null) {
                 $cells[0] = preg_replace('/^\xEF\xBB\xBF/', '', (string) $cells[0]);
                 $header = array_map(fn ($h) => str_replace([' ', '-'], '_', strtolower(trim((string) $h))), $cells);
+
                 continue;
             }
             if (count(array_filter($cells, fn ($c) => trim((string) $c) !== '')) === 0) {
@@ -290,7 +291,10 @@ class ImportController extends Controller
         return [];
     }
 
-    /** New teachers get a temporary password, returned once so the Admin can share it. */
+    /**
+     * New teachers get a temporary password, returned once so the Admin can share it,
+     * and emailed to them (queued, sent only after the import commits) when they have an email address.
+     */
     private function importTeachers(array $rows, School $school): array
     {
         $credentials = [];
@@ -322,6 +326,7 @@ class ImportController extends Controller
                     'name' => $name,
                     'login' => $user->email ?? $user->phone,
                     'temporary_password' => $password,
+                    'invitation_emailed' => TeacherController::sendInvitation($user, $password),
                 ];
             }
 
