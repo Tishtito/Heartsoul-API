@@ -5,6 +5,9 @@ return [
     // Where messages from the website contact form are delivered.
     'contact_email' => env('CONTACT_EMAIL', 'info@theheartsoul.co.ke'),
 
+    // Teacher portal link used in invitation emails.
+    'teacher_portal_url' => env('TEACHER_PORTAL_URL', 'https://portal.heartsoul.codepasstech.top'),
+
     // Learners below this attendance rate (percent) appear on the frequent-absence list.
     'chronic_absence_threshold' => (int) env('CHRONIC_ABSENCE_THRESHOLD', 80),
 
