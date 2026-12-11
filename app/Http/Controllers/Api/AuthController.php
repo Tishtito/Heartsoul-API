@@ -11,6 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
+use Laravel\Sanctum\PersonalAccessToken;
 
 class AuthController extends Controller
 {
@@ -52,13 +53,15 @@ class AuthController extends Controller
         }
 
         $user->forceFill(['last_login_at' => now()])->save();
-        $token = $user->createToken($data['app'])->plainTextToken;
+        // Tokens expire a fixed number of days after sign-in; the apps then get a 401 and send the user to log in.
+        $newToken = $user->createToken($data['app'], ['*'], now()->addDays(config('attendance.token_lifetime_days')));
 
         auth()->setUser($user);
         AuditLog::record('login', $user);
 
         return response()->json([
-            'token' => $token,
+            'token' => $newToken->plainTextToken,
+            'expires_at' => $newToken->accessToken->expires_at?->toIso8601String(),
             'user' => $this->payload($user),
         ]);
     }
@@ -87,6 +90,12 @@ class AuthController extends Controller
             'password' => $data['password'],
             'must_change_password' => false,
         ])->save();
+
+        // Sign out every other device; the one that changed the password stays signed in.
+        $current = $user->currentAccessToken();
+        $user->tokens()
+            ->when($current instanceof PersonalAccessToken, fn ($q) => $q->whereKeyNot($current->getKey()))
+            ->delete();
 
         AuditLog::record('password_changed', $user);
 
