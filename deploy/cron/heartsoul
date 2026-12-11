@@ -1,0 +1,9 @@
+# HeartSoul scheduled jobs. Copy to /etc/cron.d/heartsoul (owned by root, mode 644).
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+# Laravel scheduler
+* * * * * tito cd /home/tito/heartsoul/backend/current && php8.4 artisan schedule:run >> /dev/null 2>&1
+
+# Daily database backup at 02:30 (server time), kept 30 days
+30 2 * * * tito bash /home/tito/heartsoul/backend/current/deploy/backup.sh >> /home/tito/heartsoul/backups/backup.log 2>&1

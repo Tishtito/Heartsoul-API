@@ -8,13 +8,15 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 class School extends Model
 {
     use SoftDeletes;
 
+    // `code` is assigned by the system (see booted()) and is never mass-assigned.
     protected $fillable = [
-        'name', 'code', 'logo_path', 'address', 'phone', 'email', 'head_teacher',
+        'name', 'logo_path', 'address', 'phone', 'email', 'head_teacher',
         'backfill_limit_days', 'is_active',
     ];
 
@@ -26,6 +28,36 @@ class School extends Model
             'is_active' => 'boolean',
             'backfill_limit_days' => 'integer',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        // The column is NOT NULL UNIQUE, so insert with a placeholder, then swap in the id-based code.
+        static::creating(function (School $school) {
+            if (blank($school->code)) {
+                $school->code = 'TMP-'.Str::ulid();
+            }
+        });
+
+        static::created(function (School $school) {
+            if (str_starts_with($school->code, 'TMP-')) {
+                $school->code = static::codeFor($school->id);
+                $school->saveQuietly();
+            }
+        });
+    }
+
+    /** HS-0001, HS-0002 ... from the school's id; a suffix is added if a hand-typed legacy code already holds it. */
+    public static function codeFor(int $id): string
+    {
+        $base = sprintf('HS-%04d', $id);
+        $code = $base;
+
+        for ($n = 2; static::withTrashed()->where('code', $code)->exists(); $n++) {
+            $code = "{$base}-{$n}";
+        }
+
+        return $code;
     }
 
     public function getLogoUrlAttribute(): ?string
