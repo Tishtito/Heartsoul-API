@@ -109,6 +109,7 @@ class TeacherInvitationTest extends TestCase
         $token = $this->postJson('/api/auth/login', ['login' => 'teacher@example.com', 'password' => 'TEMP-1234', 'app' => 'portal'])
             ->assertOk()->assertJsonPath('user.must_change_password', true)->json('token');
         $auth = ['Authorization' => "Bearer {$token}"];
+        $this->app['auth']->forgetGuards(); // authenticate later requests from the bearer token, like real requests
 
         $this->getJson('/api/my/classes', $auth)
             ->assertForbidden()->assertJsonPath('code', 'password_change_required');
