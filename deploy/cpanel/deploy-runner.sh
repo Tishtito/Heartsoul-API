@@ -121,7 +121,9 @@ deploy() {
     echo "==> Migrating database"
     (cd "$rel" && "$php" artisan migrate --force --no-interaction)
     echo "==> Caching config, routes, events and views"
-    (cd "$rel" && "$php" artisan optimize --no-interaction && "$php" artisan storage:link --force --no-interaction >/dev/null)
+    (cd "$rel" && "$php" artisan optimize --no-interaction)
+    # Same as "artisan storage:link", which fails on hosts that switch off PHP's symlink().
+    ln -sfn "$shared/storage/app/public" "$rel/public/storage"
 
     echo "==> Switching current -> $release"
     switch_current "$dir" "$release"

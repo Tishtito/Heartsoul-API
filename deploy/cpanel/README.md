@@ -60,7 +60,7 @@ The runner looks for the PHP 8.4 command line in the usual cPanel and CloudLinux
 **MySQL Databases**: create database `heartsoul` and user `heartsoul` (cPanel makes them `jvyhippe_heartsoul`), then add the user to the database with **All Privileges**.
 
 ### 5. Runner and `.env` (File Manager)
-1. Create the folders `heartsoul/bin` and `heartsoul/api/shared`.
+1. Create the folders `heartsoul/bin`, `heartsoul/logs` and `heartsoul/api/shared`. `logs` must exist before the cron jobs run: cron opens the log file before it starts the script, so without the folder the script never runs, and you get no error.
 2. Upload `deploy/cpanel/deploy-runner.sh` from this repo into `heartsoul/bin/`.
 3. In `heartsoul/api/shared`, create `.env` from [env.production.example](env.production.example). Fill in every `CHANGE_ME` and set its permissions to **600**. (To see dotfiles: File Manager → Settings → Show Hidden Files.)
 
