@@ -1,0 +1,115 @@
+name: Deploy API (production)
+
+# Pushing to main tests the API, packs it with its production dependencies and uploads it over FTPS to the
+# cPanel host. The deploy-runner cron job there migrates, caches and switches it live within a minute; this
+# workflow waits for that result and shows the server's log. See deploy/cpanel/README.md.
+#
+# Needs the "production" environment with:
+#   secrets   FTP_HOST, FTP_USER, FTP_PASSWORD     (the deploy FTP account, rooted at ~/heartsoul/incoming)
+#   optional  variables FTP_PORT, FTP_DIR, API_HEALTH_URL
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "deploy: test and ship this branch. rollback: go back one release. seed: run db:seed (safe to repeat)"
+        type: choice
+        options: [deploy, rollback, seed]
+        default: deploy
+      release:
+        description: "rollback only: the release to go back to (empty = the one before the live one)"
+        required: false
+
+concurrency:
+  group: deploy-api-production
+  cancel-in-progress: false # never stop a deploy half way
+
+env:
+  ACTION: ${{ inputs.action || 'deploy' }}
+  HEALTH_URL: ${{ vars.API_HEALTH_URL || 'https://api.theheartsoul.co.ke/up' }}
+
+jobs:
+  tests:
+    name: Tests (PHP 8.4)
+    if: ${{ (inputs.action || 'deploy') == 'deploy' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.4"
+          extensions: mbstring, pdo_sqlite, sqlite3, gd, zip, intl, bcmath
+          coverage: none
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/composer
+          key: composer-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-
+      - run: composer install --no-interaction --no-progress --prefer-dist
+      - run: cp .env.example .env && php artisan key:generate
+      - run: php artisan test
+
+  deploy:
+    name: ${{ inputs.action == 'rollback' && 'Roll back' || inputs.action == 'seed' && 'Seed database' || 'Deploy' }} on cPanel
+    needs: tests
+    if: ${{ !failure() && !cancelled() }}
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://api.theheartsoul.co.ke
+    env:
+      FTP_HOST: ${{ secrets.FTP_HOST }}
+      FTP_USER: ${{ secrets.FTP_USER }}
+      FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+      FTP_PORT: ${{ vars.FTP_PORT || '21' }}
+      FTP_DIR: ${{ vars.FTP_DIR || '/' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        if: env.ACTION == 'deploy'
+        with:
+          php-version: "8.4"
+          extensions: mbstring, gd, zip, intl, bcmath
+          coverage: none
+
+      - name: Install production dependencies
+        if: env.ACTION == 'deploy'
+        run: composer install --no-dev --no-interaction --no-progress --prefer-dist --optimize-autoloader
+
+      - name: Pack and upload release
+        if: env.ACTION == 'deploy'
+        run: |
+          RELEASE="$(date -u +%Y%m%d%H%M%S)-${GITHUB_SHA::7}"
+          echo "NAME=api__$RELEASE" >> "$GITHUB_ENV"
+          tar -czf "$RUNNER_TEMP/api.tar.gz" \
+            --exclude='./.git' --exclude='./.github' --exclude='./.idea' \
+            --exclude='./tests' --exclude='./storage' --exclude='./node_modules' \
+            --exclude='./.env' --exclude='./.env.*' --exclude='./composer.phar' \
+            --exclude='./.phpunit.result.cache' --exclude='./.phpunit.cache' \
+            .
+          bash .github/scripts/cpanel-ftp.sh send api "$RELEASE" "$RUNNER_TEMP/api.tar.gz"
+
+      - name: Ask for ${{ env.ACTION }}
+        if: env.ACTION != 'deploy'
+        env:
+          TARGET: ${{ inputs.release }}
+        run: |
+          [[ -z "$TARGET" || "$TARGET" =~ ^[0-9]{14}-[0-9a-f]{7}$ ]] || { echo "::error::Release must look like 20261217093000-abc1234"; exit 1; }
+          NAME_PART="$ACTION-$(date -u +%Y%m%d%H%M%S)"
+          echo "NAME=api__$NAME_PART" >> "$GITHUB_ENV"
+          bash .github/scripts/cpanel-ftp.sh request api "$NAME_PART" "$ACTION ${TARGET}"
+
+      - name: Wait for the server
+        run: bash .github/scripts/cpanel-ftp.sh wait "$NAME" 300
+
+      - name: Health check
+        run: |
+          for i in 1 2 3 4 5; do
+            if curl -fsS --max-time 10 "$HEALTH_URL" > /dev/null; then echo "API is up"; exit 0; fi
+            echo "Attempt $i failed, retrying..."; sleep 5
+          done
+          echo "::error::$HEALTH_URL is not answering. Run this workflow with action=rollback to go back one release."
+          exit 1

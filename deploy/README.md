@@ -1,5 +1,7 @@
 # Deploying HeartSoul to the VPS (staging)
 
+> **Production** (theheartsoul.co.ke, cPanel, deployed from `main`) works differently, over FTP and a cron job: see [cpanel/README.md](cpanel/README.md).
+
 Pushing to the **`dev`** branch of either repo deploys automatically. GitHub Actions signs in to the server as **`tito`** and deploys into `~/heartsoul` (`/home/tito/heartsoul`). The files in this folder are the server config and the scripts GitHub Actions runs.
 
 | Domain | App | Repo | Served from |
