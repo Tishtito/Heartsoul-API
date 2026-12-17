@@ -30,6 +30,7 @@ class AcademicCalendarEditTest extends TestCase
         $this->seed(DemoSeeder::class);
 
         $this->superAdmin = User::where('email', strtolower(config('attendance.super_admin.email')))->firstOrFail();
+        $this->superAdmin->forceFill(['must_change_password' => false])->save();
         $this->year = AcademicYear::create(['name' => '2030', 'start_date' => '2030-01-06', 'end_date' => '2030-11-30', 'is_current' => false]);
         $this->term1 = $this->year->terms()->create(['name' => 'Term 1', 'start_date' => '2030-01-06', 'end_date' => '2030-04-04']);
         $this->term2 = $this->year->terms()->create(['name' => 'Term 2', 'start_date' => '2030-04-28', 'end_date' => '2030-08-01']);

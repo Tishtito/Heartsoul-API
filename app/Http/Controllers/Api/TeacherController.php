@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
+use App\Mail\TeacherInvitation;
 use App\Models\AuditLog;
 use App\Models\ClassTeacherAssignment;
 use App\Models\School;
@@ -14,6 +15,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\Rule;
 
 class TeacherController extends Controller
@@ -37,7 +39,10 @@ class TeacherController extends Controller
         return response()->json($teachers);
     }
 
-    /** Creates the teacher's login with a temporary password they must change at first sign-in. */
+    /**
+     * Creates the teacher's login with a temporary password they must change at first sign-in.
+     * Teachers with an email address are sent a queued invitation containing it.
+     */
     public function store(Request $request, School $school): JsonResponse
     {
         Gate::authorize('manage-school', $school);
@@ -70,9 +75,12 @@ class TeacherController extends Controller
 
         AuditLog::record('teacher_created', $teacher, null, $data);
 
+        $emailed = self::sendInvitation($teacher->user, $password);
+
         return response()->json([
             'teacher' => $teacher->load(['user', 'classes.grade']),
             'temporary_password' => $password,
+            'invitation_emailed' => $emailed,
         ], 201);
     }
 
@@ -112,6 +120,18 @@ class TeacherController extends Controller
         AuditLog::record('password_reset', $teacher->user);
 
         return response()->json(['temporary_password' => $password]);
+    }
+
+    /** Queue the invitation email if the teacher has an email address. Returns whether one was queued. */
+    public static function sendInvitation(User $user, string $password): bool
+    {
+        if (! $user->email) {
+            return false;
+        }
+
+        Mail::to($user)->queue(new TeacherInvitation($user, $password));
+
+        return true;
     }
 
     /** Make a teacher the class teacher of a class, keeping a dated history. */

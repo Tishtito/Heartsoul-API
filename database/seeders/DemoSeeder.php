@@ -8,6 +8,7 @@ use App\Enums\UserRole;
 use App\Models\AcademicYear;
 use App\Models\Curriculum;
 use App\Models\Grade;
+use App\Models\Guardian;
 use App\Models\Level;
 use App\Models\Register;
 use App\Models\School;
@@ -32,14 +33,15 @@ class DemoSeeder extends Seeder
             return;
         }
 
-        $school = School::create([
+        // A hand-set legacy code; new schools get system codes (HS-0001 ...).
+        $school = School::make([
             'name' => 'School A',
-            'code' => 'SCH-A',
             'address' => 'Nairobi',
             'phone' => '0700000000',
             'email' => 'schoola@example.com',
             'head_teacher' => 'Mrs. Achieng',
-        ]);
+        ])->forceFill(['code' => 'SCH-A']);
+        $school->save();
         $school->curricula()->sync(Curriculum::whereIn('name', ['CBC', 'Cambridge'])->pluck('id'));
         $school->levels()->sync(Level::whereIn('name', ['Kindergarten', 'Primary'])->pluck('id'));
 
@@ -92,7 +94,7 @@ class DemoSeeder extends Seeder
                 'gender' => $n[2],
                 'date_of_birth' => CarbonImmutable::create(2020, ($i % 12) + 1, 10)->toDateString(),
             ]);
-            $guardian = \App\Models\Guardian::create([
+            $guardian = Guardian::create([
                 'name' => 'Parent of '.$n[0],
                 'phone' => '2547220000'.str_pad((string) ($i + 10), 2, '0', STR_PAD_LEFT),
             ]);

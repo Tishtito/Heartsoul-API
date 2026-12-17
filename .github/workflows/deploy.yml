@@ -1,0 +1,100 @@
+name: Deploy API (staging)
+
+# Pushing to dev tests the API, uploads a new release to the VPS and switches it live.
+# Needs the "staging" environment with secrets SSH_HOST, SSH_PORT, SSH_USER, SSH_PRIVATE_KEY, SSH_KNOWN_HOSTS.
+
+on:
+  push:
+    branches: [dev]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-api-staging
+  cancel-in-progress: false # never stop a deploy half way
+
+env:
+  APP_DIR: /home/tito/heartsoul/backend
+  HEALTH_URL: ${{ vars.API_HEALTH_URL || 'https://api.heartsoul.codepasstech.top/up' }}
+
+jobs:
+  tests:
+    name: Tests (PHP 8.4)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.4"
+          extensions: mbstring, pdo_sqlite, sqlite3, gd, zip, intl, bcmath
+          coverage: none
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/composer
+          key: composer-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-
+      - run: composer install --no-interaction --no-progress --prefer-dist
+      - run: cp .env.example .env && php artisan key:generate
+      - run: php artisan test
+
+  deploy:
+    name: Deploy to VPS
+    needs: tests
+    runs-on: ubuntu-latest
+    environment:
+      name: staging
+      url: https://api.heartsoul.codepasstech.top
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.4"
+          extensions: mbstring, gd, zip, intl, bcmath
+          coverage: none
+
+      - name: Install production dependencies
+        run: composer install --no-dev --no-interaction --no-progress --prefer-dist --optimize-autoloader
+
+      - name: Set up SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          {
+            echo "Host vps"
+            echo "  HostName ${{ secrets.SSH_HOST }}"
+            echo "  Port ${{ secrets.SSH_PORT || 22 }}"
+            echo "  User ${{ secrets.SSH_USER }}"
+            echo "  IdentityFile ~/.ssh/deploy_key"
+            echo "  IdentitiesOnly yes"
+            echo "  StrictHostKeyChecking yes"
+          } > ~/.ssh/config
+
+      - name: Upload release
+        id: upload
+        run: |
+          RELEASE="$(date -u +%Y%m%d%H%M%S)-${GITHUB_SHA::7}"
+          echo "release=$RELEASE" >> "$GITHUB_OUTPUT"
+          ssh vps "mkdir -p '$APP_DIR/releases/$RELEASE'"
+          rsync -az --delete \
+            --exclude='/.git/' --exclude='/.github/' --exclude='/.idea/' \
+            --exclude='/tests/' --exclude='/storage/' --exclude='/node_modules/' \
+            --exclude='/.env' --exclude='/.env.*' --exclude='/composer.phar' \
+            --exclude='/.phpunit.result.cache' --exclude='/.phpunit.cache/' \
+            ./ "vps:$APP_DIR/releases/$RELEASE/"
+
+      - name: Activate release
+        run: ssh vps "bash '$APP_DIR/releases/${{ steps.upload.outputs.release }}/deploy/activate-api.sh' '${{ steps.upload.outputs.release }}'"
+
+      - name: Health check
+        run: |
+          for i in 1 2 3 4 5; do
+            if curl -fsS --max-time 10 "$HEALTH_URL" > /dev/null; then echo "API is up"; exit 0; fi
+            echo "Attempt $i failed, retrying..."; sleep 5
+          done
+          echo "::error::Health check failed. Roll back on the server with: bash $APP_DIR/current/deploy/rollback.sh api"
+          exit 1
