@@ -46,7 +46,7 @@ In GitHub: **Actions → Deploy API (production) / Deploy frontends (production)
 ## One-time setup
 
 ### 1. DNS (Cloudflare)
-Add A records pointing to **102.203.116.2**: `@`, `www`, `api`, `admin`, `portal`. Leave them **DNS only** (grey cloud) until step 2 has issued certificates. After that you can turn on the proxy with SSL mode **Full (strict)**.
+Add A records pointing to the **websites IP 102.203.116.3** (cPanel itself is on .2; the sites are not): `@`, `www`, `api`, `admin`, `portal`. Leave them **DNS only** (grey cloud) until step 2 has issued certificates. After that you can turn on the proxy with SSL mode **Full (strict)**.
 
 ### 2. Domains and SSL (cPanel)
 - **Domains → Create A New Domain**: `api.theheartsoul.co.ke`, document root `api.theheartsoul.co.ke` (the default).

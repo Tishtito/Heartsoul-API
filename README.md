@@ -99,6 +99,12 @@ mail provider for production.
 | `GET /reports/schools/{id}?from&to[&format=csv]` | admins | School summary |
 | `GET /reports/schools/{id}/frequent-absence` | admins | Learners below the threshold |
 | `POST /contact` | public | Website contact form |
+| `GET /website` | public | Website content (site, home, services, about, contact) and active hero slides |
+| `PUT /website/{site\|home\|services\|about\|contact}` | super admin | Replace one section of website content |
+| `GET/POST /website/slides`, `PUT/DELETE /website/slides/{id}`, `POST /website/slides/order` `{ids}` | super admin | Hero slideshow photos (jpg/png/webp, max 5 MB) |
+
+Website content shape, limits and defaults: `frontend/docs/website-api.md` (`SiteContent::DEFAULTS` holds the placeholder copy).
+Slide photos live on the `public` disk, so `php artisan storage:link` must have been run on the server.
 
 ## Still to do
 
