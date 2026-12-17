@@ -37,13 +37,14 @@ log() { printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*"; }
 
 find_php() {
   local p
-  for p in "$PHP_BIN" /opt/cpanel/ea-php84/root/usr/bin/php /opt/alt/php84/usr/bin/php \
-           /opt/cpanel/ea-php83/root/usr/bin/php /opt/alt/php83/usr/bin/php \
+  # composer.lock needs PHP 8.4.1+ (Symfony 8), so 8.3 binaries are no use.
+  for p in "$PHP_BIN" /opt/cpanel/ea-php85/root/usr/bin/php /opt/alt/php85/usr/bin/php \
+           /opt/cpanel/ea-php84/root/usr/bin/php /opt/alt/php84/usr/bin/php \
            /usr/local/bin/php /usr/bin/php; do
     [[ -n "$p" && -x "$p" ]] || continue
-    "$p" -r 'exit(PHP_VERSION_ID >= 80200 ? 0 : 1);' 2>/dev/null && { echo "$p"; return 0; }
+    "$p" -r 'exit(PHP_VERSION_ID >= 80401 ? 0 : 1);' 2>/dev/null && { echo "$p"; return 0; }
   done
-  echo "No PHP 8.2+ CLI found. Set PHP_BIN in $BASE/config.sh" >&2
+  echo "No PHP 8.4.1+ CLI found. Set PHP_BIN in $BASE/config.sh" >&2
   return 1
 }
 

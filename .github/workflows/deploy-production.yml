@@ -6,7 +6,8 @@ name: Deploy API (production)
 #
 # Needs the "production" environment with:
 #   secrets   FTP_HOST, FTP_USER, FTP_PASSWORD     (the deploy FTP account, rooted at ~/heartsoul/incoming)
-#   optional  variables FTP_PORT, FTP_DIR, API_HEALTH_URL
+#   optional  variables FTP_PORT, FTP_DIR, API_HEALTH_URL,
+#             PHP_HANDLER (the cPanel PHP package the API runs on, default ea-php85; match MultiPHP Manager)
 
 on:
   push:
@@ -78,6 +79,26 @@ jobs:
       - name: Install production dependencies
         if: env.ACTION == 'deploy'
         run: composer install --no-dev --no-interaction --no-progress --prefer-dist --optimize-autoloader
+
+      # cPanel picks a domain's PHP from an AddHandler line that MultiPHP Manager writes into the document
+      # root's .htaccess. The document root is a link to the release's public/, so the release has to carry
+      # that line, or Apache falls back to the server default PHP (8.3, too old for our dependencies).
+      - name: Set the PHP version for cPanel
+        if: env.ACTION == 'deploy'
+        env:
+          PHP_HANDLER: ${{ vars.PHP_HANDLER || 'ea-php85' }}
+        run: |
+          [[ "$PHP_HANDLER" =~ ^(ea|alt)-php[0-9]{2}$ ]] || { echo "::error::PHP_HANDLER must look like ea-php85"; exit 1; }
+          cat >> public/.htaccess <<HTACCESS
+
+          # php -- BEGIN cPanel-generated handler, do not edit
+          # Set the "$PHP_HANDLER" package as the default "PHP" programming language.
+          <IfModule mime_module>
+            AddHandler application/x-httpd-$PHP_HANDLER .php .php8 .phtml
+          </IfModule>
+          # php -- END cPanel-generated handler, do not edit
+          HTACCESS
+          tail -n 6 public/.htaccess
 
       - name: Pack and upload release
         if: env.ACTION == 'deploy'
