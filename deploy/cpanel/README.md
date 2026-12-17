@@ -52,9 +52,10 @@ Add A records pointing to the **websites IP 102.203.116.3** (cPanel itself is on
 - **Domains → Create A New Domain**: `api.theheartsoul.co.ke`, document root `api.theheartsoul.co.ke` (the default).
 - **SSL/TLS Status → Run AutoSSL** once DNS resolves, then switch on **Force HTTPS Redirect** for every domain on the Domains page.
 
-### 3. PHP 8.4
-In **MultiPHP Manager** (or **Select PHP Version**), set `api.theheartsoul.co.ke` to PHP 8.4. Make sure these extensions are on: `pdo_mysql`, `mbstring`, `openssl`, `tokenizer`, `xml`, `dom`, `ctype`, `fileinfo`, `bcmath`, `intl`, `gd`, `zip`, `curl`.
-The runner looks for the PHP 8.4 command line in the usual cPanel and CloudLinux places. If the deploy log says it can't find one, create `~/heartsoul/config.sh` containing `PHP_BIN=/path/to/php`.
+### 3. PHP 8.5
+In **MultiPHP Manager** (or **Select PHP Version**), set `api.theheartsoul.co.ke` to PHP 8.5 (8.4 also works; the dependencies need 8.4.1+).
+MultiPHP stores this as an `AddHandler` line in the domain folder's `.htaccess`, which the deploy replaces with a link to the release. So the workflow writes that line into each release's `public/.htaccess` itself, using the `PHP_HANDLER` variable of the production environment (default `ea-php85`). If you change the version in MultiPHP, change `PHP_HANDLER` to match. Make sure these extensions are on: `pdo_mysql`, `mbstring`, `openssl`, `tokenizer`, `xml`, `dom`, `ctype`, `fileinfo`, `bcmath`, `intl`, `gd`, `zip`, `curl`.
+The runner looks for a PHP 8.4.1+ command line in the usual cPanel and CloudLinux places. If the deploy log says it can't find one, create `~/heartsoul/config.sh` containing `PHP_BIN=/path/to/php`.
 
 ### 4. Database
 **MySQL Databases**: create database `heartsoul` and user `heartsoul` (cPanel makes them `jvyhippe_heartsoul`), then add the user to the database with **All Privileges**.
