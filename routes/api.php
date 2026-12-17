@@ -13,6 +13,8 @@ use App\Http\Controllers\Api\ReportController;
 use App\Http\Controllers\Api\SchoolClassController;
 use App\Http\Controllers\Api\SchoolController;
 use App\Http\Controllers\Api\TeacherController;
+use App\Http\Controllers\Api\WebsiteController;
+use App\Models\SiteContent;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -23,6 +25,7 @@ use Illuminate\Support\Facades\Route;
 // Public
 Route::post('auth/login', [AuthController::class, 'login'])->middleware('throttle:5,1');
 Route::post('contact', [ContactController::class, 'store'])->middleware('throttle:5,1');
+Route::get('website', [WebsiteController::class, 'show'])->middleware('throttle:60,1');
 
 // Accounts on a temporary password can only use auth/me, auth/logout and auth/change-password.
 Route::middleware(['auth:sanctum', 'password.changed'])->group(function () {
@@ -103,5 +106,13 @@ Route::middleware(['auth:sanctum', 'password.changed'])->group(function () {
         Route::delete('terms/{term}', [CalendarController::class, 'destroyTerm']);
 
         Route::get('audit-logs', [AuditLogController::class, 'index']);
+
+        // Company website content (contract: frontend/docs/website-api.md)
+        Route::get('website/slides', [WebsiteController::class, 'slides']);
+        Route::post('website/slides', [WebsiteController::class, 'storeSlide']);
+        Route::post('website/slides/order', [WebsiteController::class, 'orderSlides']);
+        Route::put('website/slides/{slide}', [WebsiteController::class, 'updateSlide']);
+        Route::delete('website/slides/{slide}', [WebsiteController::class, 'destroySlide']);
+        Route::put('website/{key}', [WebsiteController::class, 'update'])->whereIn('key', SiteContent::KEYS);
     });
 });
