@@ -70,9 +70,27 @@ class School extends Model
         return $this->belongsToMany(Curriculum::class, 'school_curriculum');
     }
 
+    public function campuses(): HasMany
+    {
+        return $this->hasMany(Campus::class)->orderBy('name');
+    }
+
+    public function hasCampuses(): bool
+    {
+        return $this->campuses()->exists();
+    }
+
+    /** With campuses, the school's curricula are all those its campuses follow. */
+    public function syncCurriculaFromCampuses(): void
+    {
+        $this->curricula()->sync(
+            Curriculum::whereHas('campuses', fn (Builder $q) => $q->where('school_id', $this->id))->pluck('id')
+        );
+    }
+
     public function levels(): BelongsToMany
     {
-        return $this->belongsToMany(Level::class, 'school_level');
+        return $this->belongsToMany(Level::class, 'school_level')->orderBy('levels.sort_order');
     }
 
     public function admins(): BelongsToMany
@@ -85,6 +103,12 @@ class School extends Model
         return $this->hasMany(SchoolClass::class);
     }
 
+    /** Classes of this school the user may see, optionally at one campus. */
+    public function classesFor(User $user, ?int $campusId = null): HasMany
+    {
+        return $this->classes()->visibleTo($user)->forCampus($campusId);
+    }
+
     public function teachers(): HasMany
     {
         return $this->hasMany(Teacher::class);
@@ -95,11 +119,13 @@ class School extends Model
         return $this->hasMany(Learner::class);
     }
 
-    /** Limit a query to the schools the given user may manage. */
+    /** Limit a query to the schools the given user may manage, wholly or through a campus. */
     public function scopeManageableBy(Builder $query, User $user): Builder
     {
         $ids = $user->manageableSchoolIds();
 
-        return $ids === null ? $query : $query->whereIn('schools.id', $ids);
+        return $ids === null ? $query : $query->where(fn (Builder $q) => $q
+            ->whereIn('schools.id', $ids)
+            ->orWhereHas('campuses', fn (Builder $c) => $c->whereIn('campuses.id', $user->manageableCampusIds())));
     }
 }

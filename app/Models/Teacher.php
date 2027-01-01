@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\InCampus;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -9,9 +10,9 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Teacher extends Model
 {
-    use SoftDeletes;
+    use InCampus, SoftDeletes;
 
-    protected $fillable = ['user_id', 'school_id', 'staff_no', 'gender'];
+    protected $fillable = ['user_id', 'school_id', 'campus_id', 'staff_no', 'gender'];
 
     public function user(): BelongsTo
     {

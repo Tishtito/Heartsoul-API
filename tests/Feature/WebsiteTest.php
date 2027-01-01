@@ -99,6 +99,29 @@ class WebsiteTest extends TestCase
         $this->getJson('/api/website')->assertJsonPath('home.highlights', []);
     }
 
+    public function test_testimonials_are_saved_and_checked(): void
+    {
+        $item = ['excerpt' => 'Great', 'quote' => "Great.\n\nReally.", 'name' => 'A Person', 'role' => 'Head', 'organisation' => 'A School'];
+        $section = ['title' => 'Testimonials', 'intro' => 'Intro', 'items' => [$item]];
+
+        $this->actingAs($this->superAdmin)->putJson('/api/website/testimonials', $section)->assertOk()->assertExactJson($section);
+        $this->getJson('/api/website')->assertJsonPath('testimonials.items', [$item]);
+
+        $this->actingAs($this->superAdmin)
+            ->putJson('/api/website/testimonials', [...$section, 'items' => [[...$item, 'excerpt' => str_repeat('x', 301), 'name' => '']]])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['items.0.excerpt', 'items.0.name']);
+    }
+
+    public function test_about_content_saved_before_partners_existed_still_gets_them(): void
+    {
+        SiteContent::create(['key' => 'about', 'data' => ['title' => 'Old title']]);
+
+        $this->getJson('/api/website')
+            ->assertJsonPath('about.title', 'Old title')
+            ->assertJsonPath('about.partners', SiteContent::DEFAULTS['about']['partners']);
+    }
+
     public function test_unknown_section_is_404(): void
     {
         $this->actingAs($this->superAdmin)->putJson('/api/website/pricing', [])->assertNotFound();

@@ -2,13 +2,16 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\InCampus;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class ImportBatch extends Model
 {
+    use InCampus;
+
     protected $fillable = [
-        'type', 'school_id', 'uploaded_by', 'file_name', 'total_rows', 'success_rows',
+        'type', 'school_id', 'campus_id', 'uploaded_by', 'file_name', 'total_rows', 'success_rows',
         'failed_rows', 'errors', 'status',
     ];
 

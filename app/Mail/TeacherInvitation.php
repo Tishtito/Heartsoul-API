@@ -34,7 +34,7 @@ class TeacherInvitation extends Mailable implements ShouldBeEncrypted, ShouldQue
 
     public function content(): Content
     {
-        $this->user->loadMissing('teacher.school:id,name');
+        $this->user->loadMissing(['teacher.school:id,name', 'teacher.campus:id,name']);
 
         return new Content(
             view: 'emails.teacher-invitation',
@@ -42,7 +42,10 @@ class TeacherInvitation extends Mailable implements ShouldBeEncrypted, ShouldQue
                 'name' => $this->user->name,
                 'login' => $this->user->email,
                 'password' => $this->temporaryPassword,
-                'schoolName' => $this->user->teacher?->school?->name,
+                'schoolName' => implode(', ', array_filter([
+                    $this->user->teacher?->school?->name,
+                    $this->user->teacher?->campus?->name,
+                ])),
                 'portalUrl' => config('attendance.teacher_portal_url'),
             ],
         );

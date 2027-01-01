@@ -21,9 +21,17 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('manage-school', fn (User $user, School|int $school) => $user->is_active
             && $user->canManageSchool($school instanceof School ? $school->id : $school));
 
+        // The whole school or any one of its campuses. Queries behind this gate must use visibleTo().
+        Gate::define('access-school', fn (User $user, School $school) => $user->is_active
+            && $user->canAccessSchool($school->id));
+
+        // Anything that belongs to a campus; a null campus needs the whole school.
+        Gate::define('manage-campus', fn (User $user, int $schoolId, ?int $campusId) => $user->is_active
+            && $user->canManageCampus($schoolId, $campusId));
+
         // The class teacher takes the register; Admins of the school may also open it.
         Gate::define('view-class', function (User $user, SchoolClass $class) {
-            if ($user->canManageSchool($class->school_id) && ! $user->isTeacher()) {
+            if ($user->canManageCampus($class->school_id, $class->campus_id) && ! $user->isTeacher()) {
                 return true;
             }
 

@@ -37,6 +37,12 @@ class User extends Authenticatable
         return $this->belongsToMany(School::class, 'admin_school');
     }
 
+    /** Single campuses an Admin manages, in schools they don't manage as a whole. */
+    public function campuses(): BelongsToMany
+    {
+        return $this->belongsToMany(Campus::class, 'admin_campus');
+    }
+
     public function teacher(): HasOne
     {
         return $this->hasOne(Teacher::class);
@@ -58,7 +64,7 @@ class User extends Authenticatable
     }
 
     /**
-     * Ids of the schools this user may manage, or null when the user may manage all of them.
+     * Ids of the schools this user may manage as a whole, or null when the user may manage all of them.
      *
      * @return array<int>|null
      */
@@ -80,5 +86,25 @@ class User extends Authenticatable
         $ids = $this->manageableSchoolIds();
 
         return $ids === null || in_array($schoolId, $ids, true);
+    }
+
+    /** @return array<int> */
+    public function manageableCampusIds(): array
+    {
+        return $this->isAdmin() ? $this->campuses()->pluck('campuses.id')->all() : [];
+    }
+
+    /** The whole school, or this one campus of it. */
+    public function canManageCampus(int $schoolId, ?int $campusId): bool
+    {
+        return $this->canManageSchool($schoolId)
+            || ($campusId !== null && in_array($campusId, $this->manageableCampusIds(), true));
+    }
+
+    /** The whole school or at least one of its campuses. */
+    public function canAccessSchool(int $schoolId): bool
+    {
+        return $this->canManageSchool($schoolId)
+            || ($this->isAdmin() && $this->campuses()->where('campuses.school_id', $schoolId)->exists());
     }
 }

@@ -58,6 +58,8 @@ With `APP_ENV=local` the seeder also adds sample data:
 | Admin app (Super Admin) | `SUPER_ADMIN_EMAIL` from `.env` (admin@theheartsoul.co.ke) | `SUPER_ADMIN_PASSWORD` (asked to change at first login) |
 | Admin app (Admin of "School A") | schooladmin@example.com | Password@123 |
 | Teacher portal | teacher@example.com | Password@123 |
+| Admin app (Karen Campus of "Kianda School" only) | karenadmin@example.com | Password@123 |
+| Teacher portal (Karen Campus) | karenteacher@example.com | Password@123 |
 
 Run the tests with `php artisan test`.
 
@@ -99,12 +101,14 @@ mail provider for production.
 | `GET /reports/schools/{id}?from&to[&format=csv]` | admins | School summary |
 | `GET /reports/schools/{id}/frequent-absence` | admins | Learners below the threshold |
 | `POST /contact` | public | Website contact form |
-| `GET /website` | public | Website content (site, home, services, about, contact) and active hero slides |
-| `PUT /website/{site\|home\|services\|about\|contact}` | super admin | Replace one section of website content |
+| `GET /website` | public | Website content (site, home, services, about, testimonials, team, contact), active hero slides and team members |
+| `PUT /website/{site\|home\|services\|about\|testimonials\|team\|contact}` | super admin | Replace one section of website content |
 | `GET/POST /website/slides`, `PUT/DELETE /website/slides/{id}`, `POST /website/slides/order` `{ids}` | super admin | Hero slideshow photos (jpg/png/webp, max 5 MB) |
+| `GET/POST /website/team-members`, `PUT/DELETE /website/team-members/{id}`, `POST /website/team-members/order` `{ids}` | super admin | People on the Team page |
+| `POST/DELETE /website/team-members/{id}/photo` | super admin | A team member's photo (jpg/png/webp, max 5 MB) |
 
-Website content shape, limits and defaults: `frontend/docs/website-api.md` (`SiteContent::DEFAULTS` holds the placeholder copy).
-Slide photos live on the `public` disk, so `php artisan storage:link` must have been run on the server.
+Website content shape, limits and defaults: `frontend/docs/website-api.md` (`SiteContent::DEFAULTS` holds the starting copy).
+Slide and team photos live on the `public` disk, so `php artisan storage:link` must have been run on the server.
 
 ## Still to do
 

@@ -52,31 +52,36 @@ class ImportController extends Controller
         }, "{$type}-template.csv", ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
-    public function history(School $school): JsonResponse
+    public function history(Request $request, School $school): JsonResponse
     {
-        Gate::authorize('manage-school', $school);
+        Gate::authorize('access-school', $school);
 
         return response()->json(
-            ImportBatch::where('school_id', $school->id)->with('uploader:id,name')->latest()->limit(50)->get()
+            ImportBatch::where('school_id', $school->id)->visibleTo($request->user())
+                ->forCampus($request->integer('campus_id') ?: null)
+                ->with(['uploader:id,name', 'campus:id,name'])->latest()->limit(50)->get()
         );
     }
 
     public function store(Request $request, School $school, string $type): JsonResponse
     {
-        Gate::authorize('manage-school', $school);
+        Gate::authorize('access-school', $school);
         abort_unless(isset(self::COLUMNS[$type]), 404);
 
-        $request->validate([
+        $data = $request->validate([
+            'campus_id' => $this->campusRules($school, $request->user()),
             'file' => ['required', 'file', 'mimes:csv,txt', 'max:5120'],
             'dry_run' => ['nullable', 'boolean'],
         ]);
 
         $rows = $this->readCsv($request->file('file')->getRealPath(), self::COLUMNS[$type]);
-        $classes = $this->classLookup($school);
+        // One file is for one campus; null when the school has none.
+        $campusId = isset($data['campus_id']) ? (int) $data['campus_id'] : null;
+        $classes = $this->classLookup($school, $campusId);
 
         [$valid, $errors] = $type === 'learners'
-            ? $this->checkLearners($rows, $school, $classes)
-            : $this->checkTeachers($rows, $school, $classes);
+            ? $this->checkLearners($rows, $school, $campusId, $classes)
+            : $this->checkTeachers($rows, $school, $campusId, $classes);
 
         $result = [
             'total_rows' => $rows->count(),
@@ -91,11 +96,12 @@ class ImportController extends Controller
 
         $credentials = DB::transaction(fn () => $type === 'learners'
             ? $this->importLearners($valid, $school)
-            : $this->importTeachers($valid, $school));
+            : $this->importTeachers($valid, $school, $campusId));
 
         $batch = ImportBatch::create([
             'type' => $type,
             'school_id' => $school->id,
+            'campus_id' => $campusId,
             'uploaded_by' => $request->user()->id,
             'file_name' => $request->file('file')->getClientOriginalName(),
             'total_rows' => $result['total_rows'],
@@ -142,10 +148,10 @@ class ImportController extends Controller
         return $rows;
     }
 
-    /** "grade|stream" (lower case) => class id, for this school's active classes. */
-    private function classLookup(School $school): array
+    /** "grade|stream" (lower case) => class id, for the active classes of this school (or campus). */
+    private function classLookup(School $school, ?int $campusId): array
     {
-        return SchoolClass::where('school_id', $school->id)->where('is_active', true)->with('grade')->get()
+        return SchoolClass::where('school_id', $school->id)->where('campus_id', $campusId)->where('is_active', true)->with('grade')->get()
             ->mapWithKeys(fn ($c) => [strtolower(trim($c->grade->name)).'|'.strtolower(trim((string) $c->stream)) => $c->id])
             ->all();
     }
@@ -174,11 +180,12 @@ class ImportController extends Controller
         return 'invalid';
     }
 
-    private function checkLearners(Collection $rows, School $school, array $classes): array
+    private function checkLearners(Collection $rows, School $school, ?int $campusId, array $classes): array
     {
         $valid = [];
         $errors = [];
         $seen = [];
+        $place = $campusId ? 'at this campus' : 'in this school';
 
         foreach ($rows as $row) {
             $row['gender'] = strtolower($row['gender']);
@@ -200,10 +207,18 @@ class ImportController extends Controller
             $messages = $v->errors()->all();
             $classId = $this->findClass($classes, $row['grade'], $row['stream']);
             if ($row['grade'] !== '' && ! $classId) {
-                $messages[] = "No class \"{$row['grade']} {$row['stream']}\" exists in this school. Create it first.";
+                $messages[] = "No class \"{$row['grade']} {$row['stream']}\" exists {$place}. Create it first.";
             }
             if (isset($seen[strtolower($row['admission_no'])])) {
                 $messages[] = 'Admission number appears more than once in the file.';
+            }
+            // Re-uploading updates the learner, so a file for one campus must not reach another's.
+            if ($campusId) {
+                $existing = Learner::with('schoolClass')->where('school_id', $school->id)
+                    ->where('admission_no', $row['admission_no'])->first();
+                if ($existing && $existing->schoolClass?->campus_id !== $campusId) {
+                    $messages[] = 'Admission number belongs to a learner at another campus. Move the learner first.';
+                }
             }
             $seen[strtolower($row['admission_no'])] = true;
 
@@ -217,11 +232,12 @@ class ImportController extends Controller
         return [$valid, $errors];
     }
 
-    private function checkTeachers(Collection $rows, School $school, array $classes): array
+    private function checkTeachers(Collection $rows, School $school, ?int $campusId, array $classes): array
     {
         $valid = [];
         $errors = [];
         $seen = [];
+        $place = $campusId ? 'at this campus' : 'in this school';
 
         foreach ($rows as $row) {
             $row['gender'] = strtolower($row['gender']);
@@ -245,11 +261,14 @@ class ImportController extends Controller
             if ($row['grade'] !== '') {
                 $classId = $this->findClass($classes, $row['grade'], $row['stream']);
                 if (! $classId) {
-                    $messages[] = "No class \"{$row['grade']} {$row['stream']}\" exists in this school.";
+                    $messages[] = "No class \"{$row['grade']} {$row['stream']}\" exists {$place}.";
                 }
             }
             if (isset($seen[strtolower($row['staff_no'])])) {
                 $messages[] = 'Staff number appears more than once in the file.';
+            }
+            if ($existing && $existing->campus_id !== $campusId) {
+                $messages[] = 'Staff number belongs to a teacher at another campus. Move the teacher first.';
             }
             $seen[strtolower($row['staff_no'])] = true;
 
@@ -295,7 +314,7 @@ class ImportController extends Controller
      * New teachers get a temporary password, returned once so the Admin can share it,
      * and emailed to them (queued, sent only after the import commits) when they have an email address.
      */
-    private function importTeachers(array $rows, School $school): array
+    private function importTeachers(array $rows, School $school, ?int $campusId): array
     {
         $credentials = [];
 
@@ -318,6 +337,7 @@ class ImportController extends Controller
                 $teacher = Teacher::create([
                     'user_id' => $user->id,
                     'school_id' => $school->id,
+                    'campus_id' => $campusId,
                     'staff_no' => $row['staff_no'],
                     'gender' => $row['gender'] ?: null,
                 ]);

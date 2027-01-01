@@ -34,13 +34,14 @@ class RegisterController extends Controller
 
         $classes = $teacher->classes()
             ->where('is_active', true)
-            ->with(['grade', 'school:id,name,logo_path', 'registers' => fn ($q) => $q->whereDate('date', $today)])
+            ->with(['grade', 'school:id,name,logo_path', 'campus:id,name', 'registers' => fn ($q) => $q->whereDate('date', $today)])
             ->withCount(['learners as learner_count' => fn ($q) => $q->where('status', LearnerStatus::Active->value)])
             ->get()
             ->map(fn (SchoolClass $c) => [
                 'id' => $c->id,
                 'name' => $c->name,
                 'school' => $c->school->only(['id', 'name', 'logo_url']),
+                'campus' => $c->campus?->only(['id', 'name']),
                 'learner_count' => $c->learner_count,
                 'today' => [
                     'date' => $today,
@@ -112,7 +113,7 @@ class RegisterController extends Controller
     public function unlock(Request $request, Register $register): JsonResponse
     {
         $register->load('schoolClass');
-        Gate::authorize('manage-school', $register->schoolClass->school_id);
+        Gate::authorize('manage-campus', [$register->schoolClass->school_id, $register->schoolClass->campus_id]);
 
         $data = $request->validate(['reason' => ['required', 'string', 'max:255']]);
 
@@ -199,7 +200,7 @@ class RegisterController extends Controller
 
     private function payload(Request $request, SchoolClass $class, CarbonImmutable $date): array
     {
-        $class->load(['grade', 'school', 'classTeacher.user:id,name']);
+        $class->load(['grade', 'school', 'campus:id,name', 'classTeacher.user:id,name']);
 
         $register = Register::with('signer:id,name')
             ->where('school_class_id', $class->id)
@@ -217,6 +218,7 @@ class RegisterController extends Controller
 
         return [
             'class' => ['id' => $class->id, 'name' => $class->name, 'school' => $class->school->name,
+                'campus' => $class->campus?->name,
                 'class_teacher' => $class->classTeacher?->user?->name],
             'date' => $date->toDateString(),
             'date_error' => $register ? null : $dateError,
