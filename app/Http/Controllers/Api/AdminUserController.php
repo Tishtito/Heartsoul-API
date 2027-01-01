@@ -5,19 +5,20 @@ namespace App\Http\Controllers\Api;
 use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
+use App\Models\Campus;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
-/** Super Admin only: manage Admin accounts and the schools each one runs. */
+/** Super Admin only: manage Admin accounts and the schools or campuses each one runs. */
 class AdminUserController extends Controller
 {
     public function index(): JsonResponse
     {
         return response()->json(
             User::whereIn('role', [UserRole::Admin->value, UserRole::SuperAdmin->value])
-                ->with('schools:id,name')
+                ->with(['schools:id,name', 'campuses:id,name,school_id', 'campuses.school:id,name'])
                 ->orderBy('name')
                 ->get()
         );
@@ -36,12 +37,12 @@ class AdminUserController extends Controller
             'password' => $password,
             'must_change_password' => true,
         ]);
-        $user->schools()->sync($data['school_ids'] ?? []);
+        $this->syncAccess($user, $data);
 
         AuditLog::record('admin_created', $user, null, $user->only(['name', 'email', 'role']));
 
         return response()->json([
-            'user' => $user->load('schools:id,name'),
+            'user' => $user->load(['schools:id,name', 'campuses:id,name,school_id', 'campuses.school:id,name']),
             'temporary_password' => $password,
         ], 201);
     }
@@ -60,7 +61,7 @@ class AdminUserController extends Controller
             'role' => $data['role'] ?? $user->role->value,
             'is_active' => $data['is_active'] ?? $user->is_active,
         ]);
-        $user->schools()->sync($data['school_ids'] ?? []);
+        $this->syncAccess($user, $data);
 
         if (! $user->is_active) {
             $user->tokens()->delete();
@@ -68,7 +69,7 @@ class AdminUserController extends Controller
 
         AuditLog::record('admin_updated', $user, $old, $user->only(array_keys($old)));
 
-        return response()->json($user->load('schools:id,name'));
+        return response()->json($user->load(['schools:id,name', 'campuses:id,name,school_id', 'campuses.school:id,name']));
     }
 
     public function resetPassword(User $user): JsonResponse
@@ -83,6 +84,17 @@ class AdminUserController extends Controller
         return response()->json(['temporary_password' => $password]);
     }
 
+    /** Whole-school access already covers that school's campuses, so those are not stored. */
+    private function syncAccess(User $user, array $data): void
+    {
+        $schoolIds = $data['school_ids'] ?? [];
+
+        $user->schools()->sync($schoolIds);
+        $user->campuses()->sync(
+            Campus::whereIn('id', $data['campus_ids'] ?? [])->whereNotIn('school_id', $schoolIds)->pluck('id')
+        );
+    }
+
     private function validated(Request $request, ?User $user = null): array
     {
         $request->merge(['phone' => self::normalisePhone($request->input('phone'))]);
@@ -95,6 +107,8 @@ class AdminUserController extends Controller
             'is_active' => ['nullable', 'boolean'],
             'school_ids' => ['nullable', 'array'],
             'school_ids.*' => ['integer', 'exists:schools,id'],
+            'campus_ids' => ['nullable', 'array'],
+            'campus_ids.*' => ['integer', 'exists:campuses,id'],
         ]);
     }
 }

@@ -8,6 +8,7 @@ use App\Models\School;
 use App\Models\SchoolClass;
 use App\Services\AttendanceReport;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -43,7 +44,7 @@ class ReportController extends Controller
             ]);
 
             return $this->csv("attendance-{$data['class']['name']}-{$data['from']}-to-{$data['to']}", $header, $rows->all(), [
-                [$data['class']['school'].' - '.$data['class']['name']],
+                [implode(' - ', array_filter([$data['class']['school'], $data['class']['campus'], $data['class']['name']]))],
                 ['Period', $data['from'].' to '.$data['to']],
                 ['P = Present, A = Absent, E = Excused'],
                 [],
@@ -55,19 +56,20 @@ class ReportController extends Controller
 
     public function schoolReport(Request $request, School $school): JsonResponse|StreamedResponse
     {
-        Gate::authorize('manage-school', $school);
+        Gate::authorize('access-school', $school);
         [$from, $to] = $this->range($request);
 
-        $data = $this->report->schoolSummary($school, $from, $to);
+        $data = $this->report->schoolSummary($school, $this->classes($request, $school), $from, $to);
 
         if ($request->input('format') === 'csv') {
+            $campuses = $school->hasCampuses();
             $rows = collect($data['classes'])->map(fn ($c) => [
-                $c['class'], $c['class_teacher'], $c['learners'], $c['present'], $c['absent'], $c['excused'], $c['rate'],
+                ...($campuses ? [$c['campus']] : []), $c['class'], $c['class_teacher'], $c['learners'], $c['present'], $c['absent'], $c['excused'], $c['rate'],
                 $c['registers_signed'].' / '.$c['registers_expected'],
             ]);
 
             return $this->csv("school-summary-{$school->code}-{$data['from']}-to-{$data['to']}",
-                ['Class', 'Class teacher', 'Learners', 'Present', 'Absent', 'Excused', 'Rate %', 'Registers signed'],
+                [...($campuses ? ['Campus'] : []), 'Class', 'Class teacher', 'Learners', 'Present', 'Absent', 'Excused', 'Rate %', 'Registers signed'],
                 $rows->all(),
                 [[$school->name.' - attendance summary'], ['Period', $data['from'].' to '.$data['to']], []]);
         }
@@ -77,19 +79,20 @@ class ReportController extends Controller
 
     public function frequentAbsence(Request $request, School $school): JsonResponse|StreamedResponse
     {
-        Gate::authorize('manage-school', $school);
+        Gate::authorize('access-school', $school);
         [$from, $to] = $this->range($request);
         $threshold = $request->integer('threshold', config('attendance.chronic_absence_threshold'));
 
-        $data = $this->report->frequentAbsence($school, $from, $to, $threshold);
+        $data = $this->report->frequentAbsence($school, $this->classes($request, $school), $from, $to, $threshold);
 
         if ($request->input('format') === 'csv') {
+            $campuses = $school->hasCampuses();
             $rows = collect($data['learners'])->map(fn ($l) => [
-                $l['admission_no'], $l['name'], $l['class'], $l['present'], $l['absent'], $l['excused'], $l['rate'],
+                $l['admission_no'], $l['name'], ...($campuses ? [$l['campus']] : []), $l['class'], $l['present'], $l['absent'], $l['excused'], $l['rate'],
             ]);
 
             return $this->csv("frequent-absence-{$school->code}-{$data['from']}-to-{$data['to']}",
-                ['Adm No', 'Learner', 'Class', 'Present', 'Absent', 'Excused', 'Rate %'],
+                ['Adm No', 'Learner', ...($campuses ? ['Campus'] : []), 'Class', 'Present', 'Absent', 'Excused', 'Rate %'],
                 $rows->all(),
                 [[$school->name." - learners below {$threshold}% attendance"], ['Period', $data['from'].' to '.$data['to']], []]);
         }
@@ -99,10 +102,16 @@ class ReportController extends Controller
 
     public function learnerReport(Request $request, Learner $learner): JsonResponse
     {
-        Gate::authorize('manage-school', $learner->school_id);
+        Gate::authorize('manage-campus', [$learner->school_id, $learner->schoolClass?->campus_id]);
         [$from, $to] = $this->range($request);
 
         return response()->json($this->report->learnerHistory($learner, $from, $to));
+    }
+
+    /** The classes a school report covers: those the user may see, at one campus if `campus_id` is given. */
+    private function classes(Request $request, School $school): HasMany
+    {
+        return $school->classesFor($request->user(), $request->integer('campus_id') ?: null);
     }
 
     /** @return array{0: CarbonImmutable, 1: CarbonImmutable} */

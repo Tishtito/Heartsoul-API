@@ -17,8 +17,11 @@ class DatabaseSeeder extends Seeder
         // Levels
         $levels = collect([
             ['name' => 'Kindergarten', 'sort_order' => 1],
-            ['name' => 'Primary', 'sort_order' => 2],
-            ['name' => 'Junior School', 'sort_order' => 3],
+            ['name' => 'PP1', 'sort_order' => 2],
+            ['name' => 'PP2', 'sort_order' => 3],
+            ['name' => 'Lower Primary', 'sort_order' => 4],
+            ['name' => 'Upper Primary', 'sort_order' => 5],
+            ['name' => 'Junior School', 'sort_order' => 6],
         ])->mapWithKeys(fn ($l) => [$l['name'] => Level::firstOrCreate(['name' => $l['name']], $l)]);
 
         // Curricula and their preset grades
@@ -26,16 +29,16 @@ class DatabaseSeeder extends Seeder
         $cambridge = Curriculum::firstOrCreate(['name' => 'Cambridge']);
 
         $cbcGrades = [
-            ['PP1', 'Kindergarten'], ['PP2', 'Kindergarten'],
-            ['Grade 1', 'Primary'], ['Grade 2', 'Primary'], ['Grade 3', 'Primary'],
-            ['Grade 4', 'Primary'], ['Grade 5', 'Primary'], ['Grade 6', 'Primary'],
+            ['PP1', 'PP1'], ['PP2', 'PP2'],
+            ['Grade 1', 'Lower Primary'], ['Grade 2', 'Lower Primary'], ['Grade 3', 'Lower Primary'],
+            ['Grade 4', 'Upper Primary'], ['Grade 5', 'Upper Primary'], ['Grade 6', 'Upper Primary'],
             ['Grade 7', 'Junior School'], ['Grade 8', 'Junior School'], ['Grade 9', 'Junior School'],
         ];
 
         $cambridgeGrades = [
             ['Nursery', 'Kindergarten'], ['Reception', 'Kindergarten'],
-            ['Year 1', 'Primary'], ['Year 2', 'Primary'], ['Year 3', 'Primary'],
-            ['Year 4', 'Primary'], ['Year 5', 'Primary'], ['Year 6', 'Primary'],
+            ['Year 1', 'Lower Primary'], ['Year 2', 'Lower Primary'], ['Year 3', 'Lower Primary'],
+            ['Year 4', 'Upper Primary'], ['Year 5', 'Upper Primary'], ['Year 6', 'Upper Primary'],
             ['Year 7', 'Junior School'], ['Year 8', 'Junior School'], ['Year 9', 'Junior School'],
         ];
 

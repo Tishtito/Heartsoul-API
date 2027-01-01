@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\AdminUserController;
 use App\Http\Controllers\Api\AuditLogController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CalendarController;
+use App\Http\Controllers\Api\CampusController;
 use App\Http\Controllers\Api\ContactController;
 use App\Http\Controllers\Api\ImportController;
 use App\Http\Controllers\Api\LearnerController;
@@ -46,7 +47,7 @@ Route::middleware(['auth:sanctum', 'password.changed'])->group(function () {
         Route::post('classes/{class}/register/sign', [RegisterController::class, 'sign']);
     });
 
-    // Super Admin and Admin (Admins only reach the schools assigned to them)
+    // Super Admin and Admin (Admins only reach the schools or campuses assigned to them)
     Route::middleware('role:super_admin,admin')->group(function () {
         Route::get('schools', [SchoolController::class, 'index']);
         Route::post('schools', [SchoolController::class, 'store']);
@@ -55,6 +56,11 @@ Route::middleware(['auth:sanctum', 'password.changed'])->group(function () {
         Route::post('schools/{school}/logo', [SchoolController::class, 'uploadLogo']);
         Route::patch('schools/{school}/active', [SchoolController::class, 'setActive']);
         Route::get('schools/{school}/today', [SchoolController::class, 'today']);
+
+        Route::get('schools/{school}/campuses', [CampusController::class, 'index']);
+        Route::post('schools/{school}/campuses', [CampusController::class, 'store']);
+        Route::put('campuses/{campus}', [CampusController::class, 'update']);
+        Route::delete('campuses/{campus}', [CampusController::class, 'destroy']);
 
         Route::get('schools/{school}/classes', [SchoolClassController::class, 'index']);
         Route::post('schools/{school}/classes', [SchoolClassController::class, 'store']);

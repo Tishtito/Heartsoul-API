@@ -12,6 +12,7 @@ use App\Models\School;
 use App\Models\SchoolClass;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * Builds attendance figures.
@@ -32,7 +33,7 @@ class AttendanceReport
     /** One class over a date range: a row per learner, a column per school day. */
     public function classGrid(SchoolClass $class, CarbonInterface $from, CarbonInterface $to): array
     {
-        $class->loadMissing(['grade', 'school', 'classTeacher.user']);
+        $class->loadMissing(['grade', 'school', 'campus:id,name', 'classTeacher.user']);
         $from = CarbonImmutable::parse($from);
         $to = CarbonImmutable::parse($to);
 
@@ -91,6 +92,7 @@ class AttendanceReport
                 'id' => $class->id,
                 'name' => $class->name,
                 'school' => $class->school->name,
+                'campus' => $class->campus?->name,
                 'class_teacher' => $class->classTeacher?->user?->name,
             ],
             'from' => $from->toDateString(),
@@ -105,15 +107,15 @@ class AttendanceReport
         ];
     }
 
-    /** A school over a date range: a row per class. */
-    public function schoolSummary(School $school, CarbonInterface $from, CarbonInterface $to): array
+    /** A school over a date range: a row per class in the given query (see School::classesFor). */
+    public function schoolSummary(School $school, HasMany $classQuery, CarbonInterface $from, CarbonInterface $to): array
     {
         $from = CarbonImmutable::parse($from);
         $to = CarbonImmutable::parse($to);
         $days = $this->calendar->schoolDaysBetween($school->id, $from, $to);
 
-        $classes = $school->classes()->where('is_active', true)
-            ->with(['grade', 'classTeacher.user'])
+        $classes = $classQuery->where('is_active', true)
+            ->with(['campus:id,name', 'grade', 'classTeacher.user'])
             ->withCount(['learners as learner_count' => fn ($q) => $q->where('status', LearnerStatus::Active->value)])
             ->get();
 
@@ -136,7 +138,7 @@ class AttendanceReport
 
         $totals = ['present' => 0, 'absent' => 0, 'excused' => 0, 'recorded' => 0];
 
-        $rows = $classes->sortBy(fn ($c) => [$c->grade->sort_order, $c->stream])->map(function (SchoolClass $class) use ($stats, $signed, $days, &$totals) {
+        $rows = $classes->sortBy(fn ($c) => [$c->campus?->name, $c->grade->sort_order, $c->stream])->map(function (SchoolClass $class) use ($stats, $signed, $days, &$totals) {
             $counts = ['present' => 0, 'absent' => 0, 'excused' => 0];
             foreach ($stats->get($class->id, collect()) as $row) {
                 $status = $row->status instanceof AttendanceStatus ? $row->status->value : $row->status;
@@ -151,6 +153,7 @@ class AttendanceReport
             return [
                 'class_id' => $class->id,
                 'class' => $class->name,
+                'campus' => $class->campus?->name,
                 'grade_order' => $class->grade->sort_order,
                 'class_teacher' => $class->classTeacher?->user?->name,
                 'learners' => $class->learner_count,
@@ -207,14 +210,14 @@ class AttendanceReport
     }
 
     /** Learners in a school whose rate is below the threshold for the period. */
-    public function frequentAbsence(School $school, CarbonInterface $from, CarbonInterface $to, int $threshold): array
+    public function frequentAbsence(School $school, HasMany $classQuery, CarbonInterface $from, CarbonInterface $to, int $threshold): array
     {
         $list = [];
 
-        foreach ($school->classes()->where('is_active', true)->with('grade')->get() as $class) {
+        foreach ($classQuery->where('is_active', true)->with(['campus:id,name', 'grade'])->get() as $class) {
             foreach ($this->classGrid($class, $from, $to)['learners'] as $row) {
                 if ($row['rate'] !== null && $row['rate'] < $threshold) {
-                    $list[] = [...$row, 'class' => $class->name, 'days' => null];
+                    $list[] = [...$row, 'class' => $class->name, 'campus' => $class->campus?->name, 'days' => null];
                 }
             }
         }
@@ -231,12 +234,12 @@ class AttendanceReport
     }
 
     /** Today's register status for every class in a school. */
-    public function today(School $school): array
+    public function today(School $school, HasMany $classQuery): array
     {
         $today = CarbonImmutable::today()->toDateString();
 
-        $classes = $school->classes()->where('is_active', true)
-            ->with(['grade', 'classTeacher.user'])
+        $classes = $classQuery->where('is_active', true)
+            ->with(['campus:id,name', 'grade', 'classTeacher.user'])
             ->withCount(['learners as learner_count' => fn ($q) => $q->where('status', LearnerStatus::Active->value)])
             ->get();
 
@@ -254,12 +257,13 @@ class AttendanceReport
         return [
             'date' => $today,
             'is_school_day' => $this->calendar->isSchoolDay($school->id, CarbonImmutable::today()),
-            'classes' => $classes->sortBy(fn ($c) => [$c->grade->sort_order, $c->stream])->map(function ($class) use ($registers) {
+            'classes' => $classes->sortBy(fn ($c) => [$c->campus?->name, $c->grade->sort_order, $c->stream])->map(function ($class) use ($registers) {
                 $r = $registers->get($class->id);
 
                 return [
                     'class_id' => $class->id,
                     'class' => $class->name,
+                    'campus' => $class->campus?->name,
                     'class_teacher' => $class->classTeacher?->user?->name,
                     'class_teacher_phone' => $class->classTeacher?->user?->phone,
                     'learners' => $class->learner_count,

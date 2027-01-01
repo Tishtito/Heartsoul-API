@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\LearnerStatus;
+use App\Models\Concerns\InCampus;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -11,9 +12,9 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 /** A class (grade + stream) in a school. Named SchoolClass because "Class" is reserved in PHP. */
 class SchoolClass extends Model
 {
-    use SoftDeletes;
+    use InCampus, SoftDeletes;
 
-    protected $fillable = ['school_id', 'grade_id', 'stream', 'academic_year_id', 'class_teacher_id', 'is_active'];
+    protected $fillable = ['school_id', 'campus_id', 'grade_id', 'stream', 'academic_year_id', 'class_teacher_id', 'is_active'];
 
     protected $appends = ['name'];
 

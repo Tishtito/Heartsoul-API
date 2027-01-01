@@ -2,7 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\School;
+use App\Models\SchoolClass;
+use App\Models\User;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\In;
 
 abstract class Controller
 {
@@ -10,6 +15,26 @@ abstract class Controller
     protected function temporaryPassword(): string
     {
         return Str::upper(Str::random(4)).'-'.random_int(1000, 9999);
+    }
+
+    /**
+     * Rules for a `campus_id` input: one of the school's campuses this user manages.
+     * Schools without campuses take none.
+     */
+    protected function campusRules(School $school, User $user, bool $updating = false): array
+    {
+        if (! $school->hasCampuses()) {
+            return ['prohibited'];
+        }
+
+        return [...($updating ? ['sometimes'] : []), 'required', 'integer',
+            Rule::in($school->campuses()->visibleTo($user)->pluck('id')->all())];
+    }
+
+    /** A class of this school that the user manages. */
+    protected function classRule(int $schoolId, User $user): In
+    {
+        return Rule::in(SchoolClass::where('school_id', $schoolId)->visibleTo($user)->pluck('id')->all());
     }
 
     /** Normalise Kenyan phone numbers to 2547XXXXXXXX / 2541XXXXXXXX so logins and searches match. */

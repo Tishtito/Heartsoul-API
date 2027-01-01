@@ -20,10 +20,12 @@ class LearnerController extends Controller
 {
     public function index(Request $request, School $school): JsonResponse
     {
-        Gate::authorize('manage-school', $school);
+        Gate::authorize('access-school', $school);
 
         $learners = $school->learners()
-            ->with(['schoolClass.grade:id,name', 'guardians'])
+            ->visibleTo($request->user())
+            ->forCampus($request->integer('campus_id') ?: null)
+            ->with(['schoolClass.grade:id,name', 'schoolClass.campus:id,name', 'guardians'])
             ->when($request->filled('class_id'), fn ($q) => $q->where('school_class_id', $request->integer('class_id')))
             ->when($request->filled('status'), fn ($q) => $q->where('status', $request->string('status')),
                 fn ($q) => $q->where('status', LearnerStatus::Active->value))
@@ -46,7 +48,7 @@ class LearnerController extends Controller
 
     public function store(Request $request, School $school): JsonResponse
     {
-        Gate::authorize('manage-school', $school);
+        Gate::authorize('access-school', $school);
 
         $data = $this->validated($request, $school);
 
@@ -59,25 +61,25 @@ class LearnerController extends Controller
 
         AuditLog::record('learner_created', $learner, null, $data);
 
-        return response()->json($learner->load(['schoolClass.grade', 'guardians']), 201);
+        return response()->json($learner->load(['schoolClass.grade', 'schoolClass.campus:id,name', 'guardians']), 201);
     }
 
     public function show(Request $request, Learner $learner, AttendanceReport $report): JsonResponse
     {
-        Gate::authorize('manage-school', $learner->school_id);
+        Gate::authorize('manage-campus', [$learner->school_id, $learner->schoolClass?->campus_id]);
 
         $from = $request->date('from') ?? Carbon::today()->startOfMonth();
         $to = $request->date('to') ?? Carbon::today();
 
         return response()->json([
-            'learner' => $learner->load(['schoolClass.grade', 'guardians', 'school:id,name']),
+            'learner' => $learner->load(['schoolClass.grade', 'schoolClass.campus:id,name', 'guardians', 'school:id,name']),
             'attendance' => $report->learnerHistory($learner, $from, $to),
         ]);
     }
 
     public function update(Request $request, Learner $learner): JsonResponse
     {
-        Gate::authorize('manage-school', $learner->school_id);
+        Gate::authorize('manage-campus', [$learner->school_id, $learner->schoolClass?->campus_id]);
 
         $data = $this->validated($request, $learner->school, $learner);
         $old = $learner->toArray();
@@ -89,29 +91,29 @@ class LearnerController extends Controller
 
         AuditLog::record('learner_updated', $learner, $old, $data);
 
-        return response()->json($learner->load(['schoolClass.grade', 'guardians']));
+        return response()->json($learner->load(['schoolClass.grade', 'schoolClass.campus:id,name', 'guardians']));
     }
 
-    /** Move to another class in the same school; past attendance stays with the learner. */
+    /** Move to another class in the same school, at any campus the user manages; past attendance stays with the learner. */
     public function transfer(Request $request, Learner $learner): JsonResponse
     {
-        Gate::authorize('manage-school', $learner->school_id);
+        Gate::authorize('manage-campus', [$learner->school_id, $learner->schoolClass?->campus_id]);
 
         $data = $request->validate([
-            'school_class_id' => ['required', 'integer', Rule::exists('school_classes', 'id')->where('school_id', $learner->school_id)],
+            'school_class_id' => ['required', 'integer', $this->classRule($learner->school_id, $request->user())],
         ]);
 
         $old = $learner->only('school_class_id');
         $learner->update([...$data, 'status' => LearnerStatus::Active->value, 'left_date' => null, 'left_reason' => null]);
         AuditLog::record('learner_transferred', $learner, $old, $data);
 
-        return response()->json($learner->load('schoolClass.grade'));
+        return response()->json($learner->load(['schoolClass.grade', 'schoolClass.campus:id,name']));
     }
 
     /** The learner left the school; they drop off future registers. */
     public function markLeft(Request $request, Learner $learner): JsonResponse
     {
-        Gate::authorize('manage-school', $learner->school_id);
+        Gate::authorize('manage-campus', [$learner->school_id, $learner->schoolClass?->campus_id]);
 
         $data = $request->validate([
             'left_date' => ['required', 'date'],
@@ -154,7 +156,7 @@ class LearnerController extends Controller
             'last_name' => ['required', 'string', 'max:100'],
             'gender' => ['nullable', 'in:male,female'],
             'date_of_birth' => ['nullable', 'date', 'before:today'],
-            'school_class_id' => ['required', 'integer', Rule::exists('school_classes', 'id')->where('school_id', $school->id)],
+            'school_class_id' => ['required', 'integer', $this->classRule($school->id, $request->user())],
             'guardians' => ['required', 'array', 'min:1', 'max:2'],
             'guardians.*.name' => ['required', 'string', 'max:255'],
             'guardians.*.phone' => ['required', 'string', 'max:30'],

@@ -58,6 +58,8 @@ With `APP_ENV=local` the seeder also adds sample data:
 | Admin app (Super Admin) | `SUPER_ADMIN_EMAIL` from `.env` (admin@theheartsoul.co.ke) | `SUPER_ADMIN_PASSWORD` (asked to change at first login) |
 | Admin app (Admin of "School A") | schooladmin@example.com | Password@123 |
 | Teacher portal | teacher@example.com | Password@123 |
+| Admin app (Karen Campus of "Kianda School" only) | karenadmin@example.com | Password@123 |
+| Teacher portal (Karen Campus) | karenteacher@example.com | Password@123 |
 
 Run the tests with `php artisan test`.
 

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\LearnerStatus;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -47,6 +48,21 @@ class Learner extends Model
     public function guardians(): BelongsToMany
     {
         return $this->belongsToMany(Guardian::class)->withPivot(['relationship', 'is_primary']);
+    }
+
+    /** A learner's campus is the campus of their class. */
+    public function scopeVisibleTo(Builder $query, User $user): Builder
+    {
+        $schoolIds = $user->manageableSchoolIds();
+
+        return $schoolIds === null ? $query : $query->where(fn (Builder $q) => $q
+            ->whereIn('learners.school_id', $schoolIds)
+            ->orWhereHas('schoolClass', fn (Builder $c) => $c->whereIn('campus_id', $user->manageableCampusIds())));
+    }
+
+    public function scopeForCampus(Builder $query, ?int $campusId): Builder
+    {
+        return $campusId ? $query->whereHas('schoolClass', fn (Builder $c) => $c->where('campus_id', $campusId)) : $query;
     }
 
     public function attendanceEntries(): HasMany

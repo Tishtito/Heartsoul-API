@@ -104,7 +104,7 @@ class AuthController extends Controller
 
     private function payload(User $user): array
     {
-        $user->loadMissing(['schools:id,name', 'teacher.school:id,name', 'teacher.classes.grade']);
+        $user->loadMissing(['schools:id,name', 'campuses:id,name,school_id', 'teacher.school:id,name', 'teacher.campus:id,name', 'teacher.classes.grade']);
 
         return [
             'id' => $user->id,
@@ -115,10 +115,12 @@ class AuthController extends Controller
             'role_label' => $user->role->label(),
             'must_change_password' => $user->must_change_password,
             'schools' => $user->isAdmin() ? $user->schools->map->only(['id', 'name'])->values() : [],
+            'campuses' => $user->isAdmin() ? $user->campuses->map->only(['id', 'name', 'school_id'])->values() : [],
             'teacher' => $user->teacher ? [
                 'id' => $user->teacher->id,
                 'staff_no' => $user->teacher->staff_no,
                 'school' => $user->teacher->school?->only(['id', 'name']),
+                'campus' => $user->teacher->campus?->only(['id', 'name']),
                 'classes' => $user->teacher->classes->map(fn ($c) => ['id' => $c->id, 'name' => $c->name])->values(),
             ] : null,
         ];
