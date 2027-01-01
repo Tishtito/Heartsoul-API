@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\SiteContent;
 use App\Models\SiteSlide;
+use App\Models\SiteTeamMember;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -16,13 +17,15 @@ use Illuminate\Validation\ValidationException;
 /** Company website content (contract: frontend/docs/website-api.md). */
 class WebsiteController extends Controller
 {
-    /** Public: every section plus the active slides. */
+    /** Public: every section plus the active slides and team members. */
     public function show(): JsonResponse
     {
         return response()->json([
             ...SiteContent::sections(),
             'slides' => SiteSlide::where('is_active', true)->ordered()->get()
                 ->map(fn (SiteSlide $slide) => $slide->toPublicArray())->values(),
+            'team_members' => SiteTeamMember::where('is_active', true)->ordered()->get()
+                ->map(fn (SiteTeamMember $member) => $member->toPublicArray())->values(),
         ]);
     }
 
